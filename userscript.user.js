@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chess Advisor
 // @namespace    https://fck.ai.id/chess-advisor
-// @version      1.6.0
+// @version      1.7.0
 // @description  Stockfish move suggestions with win percentages drawn as arrows on chess.com. Read-only: you move the pieces.
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -354,7 +354,7 @@
     ensureStyle();
     panel = document.createElement('div');
     panel.id = 'np-panel';
-    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.6 · Alt+A</small></div>
+    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.7 · Alt+A</small></div>
       <div id="np-body"><div id="np-status">starting…</div><div id="np-list"></div><div id="np-risk"></div>
       <div id="np-legend"><span><i style="background:${COLORS[0]}"></i>best</span><span><i style="background:${COLORS[1]}"></i>2nd</span><span><i style="background:${COLORS[2]}"></i>3rd</span></div></div>`;
     document.documentElement.appendChild(panel);
@@ -466,24 +466,40 @@
     return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lossWin) - 3.1669));
   }
 
+  // Accuracy controller: keeps the running average inside aim ± 2 while never
+  // trading a decent position for a stat point (win% floor on every pick).
   function chooseMove(moves, fen) {
     const list = (moves || []).slice(0, 10).map((m, i) => ({
       m, rank: i + 1, loss: Math.max(0, (moves[0].win || 50) - (m.win || 50)),
     }));
     if (!list.length) return null;
     list.forEach(x => { x.acc = moveAccuracy(x.loss); });
-    const goal = targetAccuracy(rating) * 100;
-    const weights = list.map(x => Math.exp(-Math.abs(x.acc - goal) / 12));
-    const total = weights.reduce((a, b) => a + b, 0);
+
+    const aim = targetAccuracy(rating) * 100;
+    const bestWin = moves[0].win || 50;
+    const n = stats.accs.length;
+    const mean = n ? stats.accs.reduce((a, b) => a + b, 0) / n : aim;
     const rng = mulberry(fenHash(fen + '#pick'));
-    let roll = rng() * total;
-    let choice = list[0];
-    for (let i = 0; i < list.length; i++) {
-      roll -= weights[i];
-      if (roll <= 0) { choice = list[i]; break; }
+
+    let desired;
+    if (mean > aim + 1.5) desired = Math.max(35, aim - 2.2 * (mean - aim));
+    else if (mean < aim - 1.5) desired = 100;
+    else desired = aim + (rng() - 0.5) * 6;
+    desired = Math.max(30, Math.min(100, desired));
+
+    // safety: a weaker move is only allowed while the position stays healthy
+    const floor = bestWin >= 75 ? 60 : (bestWin >= 55 ? 48 : 40);
+    const safe = list.filter(x => (x.m.win || 0) >= Math.max(floor, bestWin - 18));
+    const pool = safe.length ? safe : [list[0]];
+
+    let choice = pool[0];
+    let bestDist = Infinity;
+    for (const c of pool) {
+      const dist = Math.abs(c.acc - desired) + (c.rank > 1 ? 0.4 : 0);
+      if (dist < bestDist) { bestDist = dist; choice = c; }
     }
-    if (stats.streak >= 2 && choice.rank === 1) {
-      const alt = list.filter(x => x.rank > 1).sort((a, b) => Math.abs(a.acc - goal) - Math.abs(b.acc - goal))[0];
+    if (stats.streak >= 2 && choice.rank === 1 && pool.length > 1) {
+      const alt = pool.filter(x => x.rank > 1).sort((a, b) => Math.abs(a.acc - desired) - Math.abs(b.acc - desired))[0];
       if (alt) choice = alt;
     }
     return choice;
