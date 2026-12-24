@@ -1,0 +1,15 @@
+[Unit]
+Description=Chess Advisor - Stockfish MultiPV API for chess.com overlay
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /root/work/chess-advisor/server.py
+WorkingDirectory=/root/work/chess-advisor
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

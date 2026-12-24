@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess Advisor</title>
+<style>
+  :root { --bg:#0b1220; --card:#111a2e; --line:#22314f; --fg:#e6edf7; --dim:#8fa3c0; --acc:#22c55e; }
+  * { box-sizing: border-box; }
+  body { margin:0; width: 300px; background:var(--bg); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  .head { display:flex; align-items:center; gap:9px; padding:13px 14px 11px; border-bottom:1px solid var(--line); }
+  .head img { width:22px; height:22px; border-radius:6px; }
+  .head b { font-size:14.5px; letter-spacing:.2px; }
+  .head span { margin-left:auto; font-size:11px; color:var(--dim); }
+  .body { padding: 13px 14px 14px; }
+  .row { display:flex; align-items:center; gap:10px; padding: 9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--card); margin-bottom:10px; }
+  .row b { font-weight:600; }
+  .row small { display:block; color:var(--dim); font-size:11.5px; }
+  .switch { margin-left:auto; position:relative; width:40px; height:22px; flex:none; }
+  .switch input { display:none; }
+  .switch i { position:absolute; inset:0; background:#334155; border-radius:22px; transition:.15s; cursor:pointer; }
+  .switch i::after { content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#e2e8f0; transition:.15s; }
+  .switch input:checked + i { background:var(--acc); }
+  .switch input:checked + i::after { transform: translateX(18px); }
+  select, input[type=number] { margin-left:auto; background:#0d1729; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:5px 7px; font-size:12px; }
+  input[type=number] { width:74px; }
+  .btn { display:block; width:100%; padding:10px 12px; border-radius:10px; border:1px solid rgba(34,197,94,.4); background:rgba(34,197,94,.14); color:#86efac; font-weight:700; font-size:12.5px; cursor:pointer; margin-bottom:10px; }
+  .btn:hover { background:rgba(34,197,94,.22); }
+  .status { display:flex; align-items:center; gap:8px; padding: 9px 11px; border-radius:10px; background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.25); font-size:12px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--acc); flex:none; }
+  .dot.bad { background:#ef4444; }
+  .dot.wait { background:#f59e0b; }
+  .meta { margin-top:10px; font-size:11.5px; color:var(--dim); }
+  .meta code { color:#9fc4ff; word-break:break-all; }
+  .keys { margin-top:11px; display:flex; gap:6px; flex-wrap:wrap; }
+  .chips { font-size:11px; padding:3px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  .chips i { display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:4px; vertical-align:0; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <img src="icons/icon48.png" alt="">
+    <b>Chess Advisor</b>
+    <span>v1.4.0</span>
+  </div>
+  <div class="body">
+    <div class="row">
+      <div><b>Board overlay</b><small>Active on chess.com (live and bot games)</small></div>
+      <label class="switch"><input type="checkbox" id="enabled"><i></i></label>
+    </div>
+    <div class="row">
+      <div><b>Mode</b><small id="modehint">arrows drawn on the board</small></div>
+      <select id="mode">
+        <option value="overlay">On-page overlay</option>
+        <option value="window">Separate window</option>
+      </select>
+    </div>
+    <div class="row">
+      <div><b>Rating target</b><small>for the picker (300–2500)</small></div>
+      <input type="number" id="rating" min="300" max="2500" step="50">
+    </div>
+    <button class="btn" id="openwin">Open advisor window</button>
+    <div class="status"><span class="dot wait" id="dot"></span><span id="status">checking engine…</span></div>
+    <div class="keys">
+      <span class="chips"><i style="background:#22c55e"></i>best</span>
+      <span class="chips"><i style="background:#38bdf8"></i>2nd</span>
+      <span class="chips"><i style="background:#f59e0b"></i>3rd</span>
+      <span class="chips">★ play this</span>
+    </div>
+    <div class="meta">
+      Stockfish 19 · MultiPV 4 · WDL<br>
+      <code>fck.ai.id/chess-advisor</code><br>
+      Pause/resume overlay: <b>Alt + A</b>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

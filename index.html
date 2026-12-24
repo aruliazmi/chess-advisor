@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Advisor — Stockfish move suggestions on chess.com</title>
+<style>
+  :root { --bg:#0b1220; --card:#111a2e; --line:#1f2c47; --fg:#e6edf7; --dim:#8fa3c0; --acc:#22c55e; --blue:#38bdf8; --amber:#f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(1200px 500px at 20% -10%, #16233d 0%, var(--bg) 55%); color:var(--fg);
+         font:15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 22px 64px; }
+  h1 { font-size: 34px; line-height:1.2; margin: 0 0 10px; letter-spacing:-.5px; }
+  h1 span { color: var(--acc); }
+  h2 { font-size: 18px; margin: 26px 0 6px; }
+  .sub { color: var(--dim); max-width: 640px; margin: 0 0 30px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin: 26px 0 30px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 18px 16px; }
+  .card b { display:block; font-size:14px; letter-spacing:.3px; text-transform:uppercase; color:var(--dim); margin-bottom:8px; }
+  .card p { margin:0; color:#cfdcf0; font-size:14px; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin: 8px 0 34px; }
+  .btn { display:inline-block; padding: 13px 22px; border-radius: 11px; font-weight: 700; text-decoration: none; letter-spacing:.2px; }
+  .btn.primary { background: var(--acc); color: #04220f; box-shadow: 0 10px 24px rgba(34,197,94,.28); }
+  .btn.ghost { border:1px solid var(--line); color: var(--fg); background: rgba(17,26,46,.6); }
+  .steps { counter-reset: s; margin: 0; padding:0; list-style:none; }
+  .steps li { counter-increment: s; position: relative; padding: 12px 0 12px 46px; border-bottom: 1px dashed var(--line); color:#cfdcf0; }
+  .steps li:last-child { border-bottom: 0; }
+  .steps li::before { content: counter(s); position:absolute; left:0; top:11px; width:28px; height:28px; border-radius:9px;
+       background: #17253f; border:1px solid var(--line); text-align:center; line-height:26px; font-weight:700; color: var(--blue); font-size:13px; }
+  code { background:#0d1729; border:1px solid var(--line); padding:1px 6px; border-radius:6px; font-size:13px; color:#b8cdf0; }
+  .legend { display:flex; gap:18px; margin: 22px 0 0; color: var(--dim); font-size: 13px; flex-wrap:wrap; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:0; }
+  .foot { margin-top: 42px; color:#5d6f8c; font-size:12.5px; }
+  a { color: var(--blue); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chess <span>Advisor</span></h1>
+  <p class="sub">Stockfish suggestions drawn on the chess.com board. On your turn the script sends the position to the engine on this server and draws the recommended moves with win percentages. You still move the pieces.</p>
+
+  <div class="cta">
+    <a class="btn primary" href="extension.zip">Download Extension (ZIP)</a>
+    <a class="btn ghost" href="userscript.user.js">Install Userscript (Tampermonkey)</a>
+    <a class="btn ghost" href="api/health" target="_blank">Engine Health</a>
+  </div>
+
+  <div class="cards">
+    <div class="card"><b>Top 3 moves</b><p>MultiPV 4: green arrow is the best move, blue second, amber third.</p></div>
+    <div class="card"><b>Win percentage</b><p>Win expectancy from Stockfish's WDL table, measured for the side to move.</p></div>
+    <div class="card"><b>Read-only</b><p>It never plays a move. Every piece is moved by hand.</p></div>
+  </div>
+
+  <h2>Option A — Chrome extension (no Tampermonkey)</h2>
+  <ol class="steps">
+    <li>Click <b>Download Extension (ZIP)</b> above and extract the folder (e.g. <code>chess-advisor-extension</code>).</li>
+    <li>Open <code>chrome://extensions</code>, enable <b>Developer mode</b>, click <b>Load unpacked</b> and pick the extracted folder.</li>
+    <li>Pin the <b>Chess Advisor</b> icon. Its popup shows engine status, mode and the rating target.</li>
+    <li>Open a chess.com game: arrows and percentages appear on your turn. <code>Alt + A</code> pauses or resumes the overlay.</li>
+  </ol>
+
+  <h2>Option B — Userscript (Tampermonkey)</h2>
+  <ol class="steps">
+    <li>Install <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a> in Chrome, Edge or Firefox.</li>
+    <li>Click <b>Install Userscript</b> and confirm <b>Install</b> on the Tampermonkey page.</li>
+    <li>Open a chess.com game — the overlay behaves the same. Keep only one of the two installs.</li>
+  </ol>
+
+  <div class="legend">
+    <span><i style="background:#22c55e"></i>best</span>
+    <span><i style="background:#38bdf8"></i>second</span>
+    <span><i style="background:#f59e0b"></i>third</span>
+    <span>·</span>
+    <span>Engine: Stockfish 19 (NNUE) · MultiPV 4 · 1200 ms per move</span>
+  </div>
+
+  <p class="foot">Endpoint: <code>https://fck.ai.id/chess-advisor/api/eval</code> — POST JSON <code>{fen, multipv, movetime}</code>.</p>
+</div>
+</body>
+</html>
