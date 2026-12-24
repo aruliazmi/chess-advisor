@@ -135,9 +135,9 @@ def build():
 """ + body[end:]
 
     # Keep the latest board for the state push.
-    old_read = "    const dom = readBoard();\n    if (!dom) { clearArrows(); setStatus('no board on this page'); return; }\n"
+    old_read = "    const dom = readBoard();\n    if (!dom) { liveFen = ''; clearArrows(); setStatus('no board on this page'); return; }\n"
     assert old_read in body
-    body = body.replace(old_read, "    const dom = readBoard();\n    lastDom = dom;\n    if (!dom) { clearArrows(); setStatus('no board on this page'); return; }\n", 1)
+    body = body.replace(old_read, "    const dom = readBoard();\n    lastDom = dom;\n    if (!dom) { liveFen = ''; clearArrows(); setStatus('no board on this page'); return; }\n", 1)
 
     old_interval = "  setInterval(() => { try { tick(); } catch (e) { /* keep the loop alive */ } }, 600);\n"
     assert old_interval in body

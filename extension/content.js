@@ -11,7 +11,6 @@
   const MOVETIME = 1200;  // engine time per call, ms
   const COLORS = ['#22c55e', '#38bdf8', '#f59e0b'];
   const NS = 'http://www.w3.org/2000/svg';
-  const OVER_RE = /Black Won|White Won|Game Abandoned|by Checkmate|by Resignation|Time is up|Draw agreed|Stalemate|Insufficient material|You won|You lost|Checkmate/i;
 
   let enabled = true;
   let rating = 700;              // picker target rating; the extension overrides it from storage
@@ -99,7 +98,6 @@
   } catch (e) { /* not running as an extension */ }
   let lastUrl = '';
   let lastFenReq = '';
-  let lastTextCheck = 0;
   let lastDrawKey = '';
   let syncBlockedUntil = 0;
   let styleEl = null;
@@ -110,6 +108,8 @@
   let panelTitle = null;
   let panelRisk = null;
   let ticking = false;
+  let mismatchTicks = 0;
+  let liveFen = '';
   const stats = { picks: [], streak: 0 };
 
   const PANEL_CSS = `
@@ -184,15 +184,15 @@
     }).join('/');
   }
 
-  // Class and result-modal checks are cheap; the full-page text scan runs at most every 2 s.
+  // Signals: the board's game-over class or a result modal. No page-wide text scan (false positives).
   function overNow(board) {
     if (board.classList.contains('game-over')) return true;
-    if (document.querySelector('.game-over-modal, .game-over-modal-subtitle-text, [class*="game-over-modal"], [class*="result-modal"]')) return true;
-    if (Date.now() - lastTextCheck > 2000) {
-      lastTextCheck = Date.now();
-      if (OVER_RE.test(document.body.innerText || '')) return true;
-    }
-    return false;
+    return !!document.querySelector('.game-over-modal, .game-over-modal-subtitle-text, [class*="game-over-modal"], [class*="result-modal"]');
+  }
+
+  // Position straight from the DOM, used when the tracked game cannot follow the board.
+  function domFen(dom) {
+    return `${dom.placement} ${turnFromMoves() || turnFromClock() || 'w'} - - 0 1`;
   }
 
   // Move-list length parity gives the exact side to move on live and bot games.
@@ -424,7 +424,7 @@
     ensureStyle();
     panel = document.createElement('div');
     panel.id = 'np-panel';
-    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>Alt+A</small></div>
+    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.5 · Alt+A</small></div>
       <div id="np-body"><div id="np-status">starting…</div><div id="np-list"></div><div id="np-risk"></div>
       <div id="np-legend"><span><i style="background:${COLORS[0]}"></i>best</span><span><i style="background:${COLORS[1]}"></i>2nd</span><span><i style="background:${COLORS[2]}"></i>3rd</span></div></div>`;
     document.documentElement.appendChild(panel);
@@ -609,7 +609,7 @@
         try { data = JSON.parse(reply); } catch (e) { data = null; }
       }
       if (!data || !data.ok) { fail('engine error'); return; }
-      if (!game || game.fen() !== fen) return;
+      if (liveFen !== fen) return;
       const turn = fen.split(' ')[1];
       const probe = new Chess();
       for (const mv of data.moves) {
@@ -646,7 +646,15 @@
   function tick() {
     if (ticking) return;
     ticking = true;
-    try { tickInner(); } finally { ticking = false; }
+    try {
+      tickInner();
+    } catch (err) {
+      lastDrawKey = '';
+      clearArrows();
+      setStatus(`error: ${err && err.message ? err.message : err}`);
+    } finally {
+      ticking = false;
+    }
   }
 
   function tickInner() {
@@ -658,34 +666,57 @@
     ensurePanel();
     const dom = readBoard();
     lastDom = dom;
-    if (!dom) { clearArrows(); setStatus('no board on this page'); return; }
+    if (!dom) { liveFen = ''; clearArrows(); setStatus('no board on this page'); return; }
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       game = null;
       rec = null;
       lastFenReq = '';
       lastDrawKey = '';
+      mismatchTicks = 0;
     }
     sync(dom);
-    if (dom.over) {
+
+    // Watchdog: if the tracked game stops following the board, force a rebuild after 3 ticks.
+    const tracked = !!game && game.fen().split(' ')[0] === dom.placement;
+    if (tracked) {
+      mismatchTicks = 0;
+    } else {
+      mismatchTicks++;
+      if (mismatchTicks >= 3) {
+        syncBlockedUntil = 0;
+        resetFromDom(dom);
+        mismatchTicks = 0;
+      }
+    }
+
+    if (dom.over || (tracked && game.game_over())) {
+      liveFen = '';
       setStatus('game over');
       clearArrows();
       clearPanelList();
       return;
     }
     const color = myColor(dom);
-    if (!color) { clearArrows(); clearPanelList(); setStatus('open a live game to see recommendations'); return; }
+    if (!color) { liveFen = ''; clearArrows(); clearPanelList(); setStatus('open a live game to see recommendations'); return; }
     if (!enabled) { clearArrows(); setStatus('paused'); return; }
-    if (game.turn() !== color) { clearArrows(); clearPanelList(); setStatus('waiting for opponent…'); return; }
 
-    const fen = game.fen();
+    const fen = tracked ? game.fen() : domFen(dom);
+    liveFen = fen;
+    if (fen.split(' ')[1] !== color) {
+      clearArrows();
+      clearPanelList();
+      setStatus('waiting for opponent…');
+      return;
+    }
     if (!rec || rec.fen !== fen) {
       if (lastFenReq !== fen) requestEval(fen);
       return;
     }
+    if (rec.fen.split(' ')[0] !== dom.placement) { clearArrows(); clearPanelList(); return; }
     if (svgEl && !svgEl.isConnected) lastDrawKey = '';
     const key = `${fen}|${rec.pickUci || ''}|${dom.flipped}`;
-    if (key === lastDrawKey) return;
+    if (key === lastDrawKey && svgEl && svgEl.isConnected && svgEl.querySelector('.np-arrow')) return;
     lastDrawKey = key;
     drawArrows(rec.moves, dom.flipped);
     renderPanel();
