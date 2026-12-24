@@ -117,7 +117,7 @@ function render(state) {
   }
   if (state.risk && state.risk.n) {
     riskEl.classList.toggle('warn', !!state.risk.warn);
-    riskEl.textContent = `match ${state.risk.match}% · avg #${state.risk.avgRank} · streak ${state.risk.streak}`;
+    riskEl.textContent = `acc ${state.risk.acc}% (aim ${state.risk.targetAcc}%) · match ${state.risk.match}% · streak ${state.risk.streak}`;
   } else {
     riskEl.textContent = '';
   }

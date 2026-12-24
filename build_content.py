@@ -63,7 +63,7 @@ def build():
       fen: game ? game.fen() : null,
       clocks: [...document.querySelectorAll('.clock-time-monospace')].map(e => e.innerText),
       status,
-      rec: rec ? { depth: rec.depth, moves: rec.moves.slice(0, 4), pickUci: rec.pickUci, delay: rec.delay } : null,
+      rec: rec ? { depth: rec.depth, moves: rec.rows || rec.moves.slice(0, 4), pickUci: rec.pickUci, delay: rec.delay } : null,
       risk: riskInfo(),
       rating,
     };

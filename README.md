@@ -13,8 +13,9 @@ on a small HTTP API (Stockfish 19, MultiPV 4, WDL). Read-only: it never moves a 
 - **Panel (`Notes`)** with 4 candidates, evaluation, a ★ on the recommended pick, a suggested think
   time (`wait ~4s`) and a risk line (`match 29% · avg #2.4 · streak 0`). Draggable by the header,
   position remembered; `Alt + A` pauses/resumes.
-- **Picker** — the ★ pick is not always the top move: it samples the top 4 with a rating-dependent
-  softmax plus a small blunder chance (popup slider, 300–2500).
+- **Picker** — accuracy-aware: the popup's **Rating target** (300–2500) maps to an expected chess.com
+  accuracy, and the ★ pick is sampled from the top 10 candidates (weights by distance to that accuracy).
+  The panel's risk line shows the running estimate: `acc 72% (aim 63%) · match 29% · streak 0`.
 - **Window mode** — the script keeps reading the board but stops touching the page DOM; the advisor
   renders in its own small Chrome window.
 - Works on live games (`.clock-component` clocks) and bot games (`/play/computer`).

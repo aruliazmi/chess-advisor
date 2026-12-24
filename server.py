@@ -159,7 +159,7 @@ async def handle_eval(request):
     if len(parts) != 6:
         return web.json_response({"ok": False, "error": "fen needs 6 fields"}, status=400)
     try:
-        multipv = max(1, min(5, int(body.get("multipv", 3))))
+        multipv = max(1, min(12, int(body.get("multipv", 3))))
         movetime = max(200, min(3000, int(body.get("movetime", 1200))))
     except Exception:
         multipv, movetime = 3, 1200

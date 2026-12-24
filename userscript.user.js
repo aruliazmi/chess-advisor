@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chess Advisor
 // @namespace    https://fck.ai.id/chess-advisor
-// @version      1.5.0
+// @version      1.6.0
 // @description  Stockfish move suggestions with win percentages drawn as arrows on chess.com. Read-only: you move the pieces.
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
   document.documentElement.dataset.npOwner = '1';
 
   const API = 'https://fck.ai.id/chess-advisor/api/eval';
-  const MULTIPV = 4;      // candidates requested; arrows use the top 3, the list shows 4
+  const MULTIPV = 10;     // candidates requested; arrows use the top 3, the picker samples all 10
   const MOVETIME = 1200;  // engine time per call, ms
   const COLORS = ['#22c55e', '#38bdf8', '#f59e0b'];
   const NS = 'http://www.w3.org/2000/svg';
@@ -42,7 +42,7 @@
   let ticking = false;
   let mismatchTicks = 0;
   let liveFen = '';
-  const stats = { picks: [], streak: 0 };
+  const stats = { picks: [], accs: [], streak: 0 };
 
   const PANEL_CSS = `
     #np-panel{position:fixed;top:72px;right:14px;z-index:2147483000;width:252px;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
@@ -354,7 +354,7 @@
     ensureStyle();
     panel = document.createElement('div');
     panel.id = 'np-panel';
-    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.5 · Alt+A</small></div>
+    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.6 · Alt+A</small></div>
       <div id="np-body"><div id="np-status">starting…</div><div id="np-list"></div><div id="np-risk"></div>
       <div id="np-legend"><span><i style="background:${COLORS[0]}"></i>best</span><span><i style="background:${COLORS[1]}"></i>2nd</span><span><i style="background:${COLORS[2]}"></i>3rd</span></div></div>`;
     document.documentElement.appendChild(panel);
@@ -448,36 +448,43 @@
     };
   }
 
-  function ratingProfile(r) {
-    const t = Math.min(1, Math.max(0, (r - 300) / 1700));
-    return { tau: 1.2 + 6.0 * (1 - t), blunder: 0.20 - 0.13 * t };
+  // Rating -> expected chess.com-style accuracy (piecewise linear over typical values).
+  const ACC_TABLE = [[300, 0.50], [400, 0.55], [600, 0.63], [800, 0.70], [1000, 0.76], [1200, 0.81], [1500, 0.86], [1800, 0.90], [2100, 0.93], [2400, 0.96], [2800, 0.98]];
+
+  function targetAccuracy(r) {
+    if (r <= ACC_TABLE[0][0]) return ACC_TABLE[0][1];
+    for (let i = 1; i < ACC_TABLE.length; i++) {
+      const [r0, a0] = ACC_TABLE[i - 1];
+      const [r1, a1] = ACC_TABLE[i];
+      if (r <= r1) return a0 + (a1 - a0) * (r - r0) / (r1 - r0);
+    }
+    return ACC_TABLE[ACC_TABLE.length - 1][1];
+  }
+
+  // Lichess-style accuracy for a move: 103.1668 * exp(-0.04354 * win% lost) - 3.1669
+  function moveAccuracy(lossWin) {
+    return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lossWin) - 3.1669));
   }
 
   function chooseMove(moves, fen) {
-    const list = (moves || []).slice(0, 4).map((m, i) => ({
+    const list = (moves || []).slice(0, 10).map((m, i) => ({
       m, rank: i + 1, loss: Math.max(0, (moves[0].win || 50) - (m.win || 50)),
     }));
     if (!list.length) return null;
-    const profile = ratingProfile(rating);
+    list.forEach(x => { x.acc = moveAccuracy(x.loss); });
+    const goal = targetAccuracy(rating) * 100;
+    const weights = list.map(x => Math.exp(-Math.abs(x.acc - goal) / 12));
+    const total = weights.reduce((a, b) => a + b, 0);
     const rng = mulberry(fenHash(fen + '#pick'));
+    let roll = rng() * total;
     let choice = list[0];
-    if (rng() < profile.blunder) {
-      const sloppy = list.filter(x => x.rank >= 2 && x.loss >= 4 && x.loss <= 28);
-      if (sloppy.length) choice = sloppy[Math.floor(rng() * sloppy.length)];
-    }
-    if (choice.rank === 1) {
-      const pool = list.filter(x => x.loss <= 32);
-      const weights = pool.map(x => Math.exp(-x.loss / profile.tau));
-      const total = weights.reduce((a, b) => a + b, 0) || 1;
-      let roll = rng() * total;
-      for (let i = 0; i < pool.length; i++) {
-        roll -= weights[i];
-        if (roll <= 0) { choice = pool[i]; break; }
-      }
+    for (let i = 0; i < list.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) { choice = list[i]; break; }
     }
     if (stats.streak >= 2 && choice.rank === 1) {
-      const alternate = list.find(x => x.rank > 1 && x.loss <= 6);
-      if (alternate) choice = alternate;
+      const alt = list.filter(x => x.rank > 1).sort((a, b) => Math.abs(a.acc - goal) - Math.abs(b.acc - goal))[0];
+      if (alt) choice = alt;
     }
     return choice;
   }
@@ -503,14 +510,18 @@
 
   function riskInfo() {
     const n = stats.picks.length;
-    if (!n) return { match: 0, avgRank: 0, streak: 0, n: 0, warn: false };
+    const targetAcc = Math.round(targetAccuracy(rating) * 100);
+    if (!n) return { match: 0, avgRank: 0, streak: 0, n: 0, acc: 0, targetAcc, warn: false };
     const top1 = stats.picks.filter(x => x === 1).length;
+    const acc = Math.round(stats.accs.reduce((a, b) => a + b, 0) / stats.accs.length);
     return {
       match: Math.round((top1 / n) * 100),
       avgRank: +(stats.picks.reduce((a, b) => a + b, 0) / n).toFixed(1),
       streak: stats.streak,
       n,
-      warn: top1 / n > 0.7 || stats.streak >= 3,
+      acc,
+      targetAcc,
+      warn: acc > targetAcc + 12 || stats.streak >= 3,
     };
   }
 
@@ -518,13 +529,15 @@
     if (panelRisk) {
       const risk = riskInfo();
       panelRisk.classList.toggle('warn', !!risk.warn);
-      panelRisk.textContent = risk.n ? `match ${risk.match}% · avg #${risk.avgRank} · streak ${risk.streak}` : '';
+      panelRisk.textContent = risk.n
+        ? `acc ${risk.acc}% (aim ${risk.targetAcc}%) · match ${risk.match}% · streak ${risk.streak}`
+        : '';
     }
     if (!panelBody) return;
-    if (!rec || !rec.moves) { panelBody.innerHTML = ''; return; }
-    panelBody.innerHTML = rec.moves.slice(0, 4).map((mv, i) => {
+    if (!rec || !rec.rows) { panelBody.innerHTML = ''; return; }
+    panelBody.innerHTML = rec.rows.map(mv => {
       const value = mv.mate != null ? `M${Math.abs(mv.mate)}` : (mv.cp != null ? `${mv.cp >= 0 ? '+' : ''}${(mv.cp / 100).toFixed(2)}` : '');
-      const rank = rec.pickUci === mv.uci ? '★' : i + 1;
+      const rank = rec.pickUci === mv.uci ? '★' : rec.moves.indexOf(mv) + 1;
       return `<div class="np-row"><span class="np-rank">${rank}</span><span class="np-san">${mv.san || mv.uci}</span><span class="np-pct">${Math.round(mv.win)}%</span><span class="np-eval">${value}</span></div>`;
     }).join('');
   }
@@ -543,6 +556,7 @@
       if (!data || !data.ok) { fail('engine error'); return; }
       if (liveFen !== fen) return;
       const turn = fen.split(' ')[1];
+      data.moves.sort((a, b) => (b.win || 0) - (a.win || 0));
       const probe = new Chess();
       for (const mv of data.moves) {
         try {
@@ -555,9 +569,14 @@
       const pick = chooseMove(data.moves, fen);
       if (pick) {
         stats.picks.push(pick.rank);
+        stats.accs.push(pick.acc);
         stats.streak = pick.rank === 1 ? stats.streak + 1 : 0;
       }
       data.pickUci = pick ? pick.m.uci : null;
+      data.pickRank = pick ? pick.rank : null;
+      data.pickAcc = pick ? Math.round(pick.acc) : null;
+      data.rows = data.moves.slice(0, 4);
+      if (pick && !data.rows.includes(pick.m)) data.rows.push(pick.m);
       data.delay = thinkDelay(data.moves, fen, parseInt(fen.split(' ')[5] || '1', 10), clockSeconds());
       rec = data;
       setStatus(`your move · depth ${data.depth} · wait ~${data.delay}s · ${pick ? (pick.m.san || pick.m.uci) : '-'}`);
