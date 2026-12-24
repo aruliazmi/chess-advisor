@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Chess Advisor
 // @namespace    https://fck.ai.id/chess-advisor
-// @version      1.7.0
+// @version      1.8.0
 // @description  Stockfish move suggestions with win percentages drawn as arrows on chess.com. Read-only: you move the pieces.
 // @match        https://www.chess.com/*
 // @run-at       document-idle
@@ -354,7 +354,7 @@
     ensureStyle();
     panel = document.createElement('div');
     panel.id = 'np-panel';
-    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.7 · Alt+A</small></div>
+    panel.innerHTML = `<div id="np-head"><span id="np-dot"></span><span>Notes</span><small>v1.8 · Alt+A</small></div>
       <div id="np-body"><div id="np-status">starting…</div><div id="np-list"></div><div id="np-risk"></div>
       <div id="np-legend"><span><i style="background:${COLORS[0]}"></i>best</span><span><i style="background:${COLORS[1]}"></i>2nd</span><span><i style="background:${COLORS[2]}"></i>3rd</span></div></div>`;
     document.documentElement.appendChild(panel);
@@ -487,9 +487,13 @@
     else desired = aim + (rng() - 0.5) * 6;
     desired = Math.max(30, Math.min(100, desired));
 
-    // safety: a weaker move is only allowed while the position stays healthy
-    const floor = bestWin >= 75 ? 60 : (bestWin >= 55 ? 48 : 40);
-    const safe = list.filter(x => (x.m.win || 0) >= Math.max(floor, bestWin - 18));
+    // safety: a weaker move is only allowed while the position stays healthy;
+    // when clearly winning, keep the accuracy high and the eval loss small (convert, don't coast)
+    const winning = bestWin >= 68;
+    const floor = winning ? 60 : (bestWin >= 55 ? 48 : 40);
+    const maxLoss = winning ? 8 : (bestWin >= 55 ? 12 : 18);
+    if (winning) desired = Math.max(desired, 92);
+    const safe = list.filter(x => (x.m.win || 0) >= Math.max(floor, bestWin - maxLoss));
     const pool = safe.length ? safe : [list[0]];
 
     let choice = pool[0];
@@ -506,9 +510,10 @@
   }
 
   function clockSeconds() {
-    const els = document.querySelectorAll('.clock-time-monospace');
-    if (!els.length) return null;
-    const m = (els[els.length - 1].innerText || '').match(/(\d+):(\d+)/);
+    const own = document.querySelector('.clock-component.clock-bottom .clock-time-monospace');
+    const el = own || [...document.querySelectorAll('.clock-time-monospace')].pop();
+    if (!el) return null;
+    const m = (el.innerText || '').match(/(\d+):(\d+)/);
     return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
   }
 
@@ -520,7 +525,7 @@
     else if (gap < 3) sec = 6 + rng() * 10;
     else if (gap < 8) sec = 4 + rng() * 7;
     else sec = 2 + rng() * 5;
-    if (leftSec != null && leftSec < 90) sec = Math.min(sec, 1 + rng() * 3);
+    if (leftSec != null) sec = Math.min(sec, Math.max(1, leftSec / 25));
     return Math.max(1, Math.round(sec));
   }
 
@@ -562,7 +567,9 @@
   function requestEval(fen) {
     lastFenReq = fen;
     setStatus('thinking…');
-    const body = JSON.stringify({ fen, multipv: MULTIPV, movetime: MOVETIME });
+    const left = clockSeconds();
+    const movetime = left != null && left < 90 ? 400 : (left != null && left < 240 ? 700 : MOVETIME);
+    const body = JSON.stringify({ fen, multipv: MULTIPV, movetime });
     const fail = message => { lastFenReq = ''; setStatus(message); };
     const finish = reply => {
       let data = reply;

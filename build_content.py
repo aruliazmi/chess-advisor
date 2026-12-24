@@ -122,7 +122,7 @@ def build():
     start = body.index("    if (typeof GM_xmlhttpRequest === 'function') {")
     end = body.index("  // ---------- main loop ----------")
     body = body[:start] + """    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-      chrome.runtime.sendMessage({ type: 'ca_eval', payload: { fen, multipv: MULTIPV, movetime: MOVETIME } }, reply => {
+      chrome.runtime.sendMessage({ type: 'ca_eval', payload: { fen, multipv: MULTIPV, movetime } }, reply => {
         if (chrome.runtime.lastError) { fail('extension error'); return; }
         finish(reply);
       });

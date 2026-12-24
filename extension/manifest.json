@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Chess Advisor",
   "short_name": "Chess Advisor",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Stockfish move suggestions with win percentages drawn on the chess.com board. Read-only: you move the pieces.",
   "icons": {
     "16": "icons/icon16.png",
